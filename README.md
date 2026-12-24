@@ -11,6 +11,15 @@ game starts ──> model killed in under a second ──> game closes ──> 1
 No more alt-tabbing to stop a 12 GB model before you launch a game, and no more shouting
 "is your AI thing running?" across the house.
 
+![The ai-governor panel while the model is running](docs/img/panel-active.png)
+
+| A game started | Someone with priority signed in | "GPU to me now" |
+|---|---|---|
+| ![Model stepped aside for Cyberpunk 2077](docs/img/panel-game.png) | ![Model off while Alex uses the PC](docs/img/panel-priority.png) | ![Priority block lifted for you](docs/img/panel-gpu-to-me.png) |
+
+<sub>The panel follows your system's light or dark theme ([dark screenshot](docs/img/panel-active-dark.png)).
+Screenshots use sample data from `scripts/demo_panel.py`.</sub>
+
 ## How it started
 
 ai-governor began in **October 2026** on one home PC with one 16 GB graphics card, shared
@@ -72,6 +81,31 @@ switch on (`"enabled": true`) the workloads you use, then:
 ```bash
 aigov check     # validates the config and shows what the governor can see right now
 aigov run       # the service; the panel is at http://127.0.0.1:8099/
+```
+
+`aigov check` shows what the governor sees before you start it:
+
+```text
+config: C:\Users\you\AppData\Local\ai-governor\config.json
+  workload 'My local model': process, primary, running: True
+  workload 'LM Studio': lmstudio, secondary, stops on priority_user, running: True
+  6 game folders
+  GPU: 14.6 of 16.0 GB used; programs at or over 4.0 GB now:
+    LM Studio.exe pid 55456: 12.5 GB
+ok
+```
+
+and `aigov status` answers scripts and agents while it runs:
+
+```json
+{
+ "state": "YIELDED",
+ "reason": "GPU in use: GPU app LM Studio.exe",
+ "triggers": ["GPU app LM Studio.exe"],
+ "override": {"mode": "auto"},
+ "gpu_blocked": null,
+ "heartbeat_age_s": 0.1
+}
 ```
 
 ### Start it at login
@@ -211,6 +245,12 @@ your own PC, an issue saying which GPU, games and tools you have helps too.
 python -m venv .venv
 .venv\Scripts\pip install -e ".[dev]"
 .venv\Scripts\python -m pytest
+```
+
+To work on the panel without a GPU, a game or a second person, serve it with sample data:
+
+```bash
+python scripts/demo_panel.py --scenario game     # also: active, priority, mine
 ```
 
 ## License

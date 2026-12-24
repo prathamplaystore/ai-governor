@@ -54,6 +54,7 @@ td.n { text-align: right; font-family: var(--mono); white-space: nowrap; }
 button, select { font: inherit; font-size: .9rem; border-radius: 6px; border: 1px solid var(--line); background: var(--panel); color: var(--fg); padding: 6px 12px; cursor: pointer; }
 button:hover { border-color: var(--accent); }
 button.primary { background: var(--accent); border-color: var(--accent); color: var(--panel); }
+button.accent { border-color: var(--accent); color: var(--accent); }
 button.danger { border-color: var(--bad); color: var(--bad); }
 button.on { outline: 2px solid var(--accent); outline-offset: 1px; }
 button.link { white-space: nowrap; border: none; padding: 0 4px; color: var(--accent); background: none; font-size: .8rem; }
@@ -91,7 +92,7 @@ select { max-width: 100%; }
   <div class="card">
     <h2>Override</h2>
     <div class="btns" id="modes">
-      <button data-mode="gpu_mine" class="primary" id="mine">GPU to me now</button>
+      <button data-mode="gpu_mine" class="accent" id="mine">GPU to me now</button>
       <button data-mode="auto" data-now="1" id="giveback" hidden>Give GPU back</button>
       <button data-mode="auto">Auto (rules decide)</button>
       <button data-mode="pause" class="lbl" data-tpl="Pause {m}">Pause model</button>
@@ -224,7 +225,7 @@ function render(d) {
 
   const r = d.rules;
   const ignored = r.gpu_ignore_apps.length ? r.gpu_ignore_apps.map(n =>
-    `${esc(n)} <button class="link" data-ign="${esc(n)}" data-on="0">remove</button>`).join(", ") : "none";
+    `<div>${esc(n)} <button class="link" data-ign="${esc(n)}" data-on="0">remove</button></div>`).join("") : "none";
   $("rules").innerHTML = [
     ["Games", r.game_folders.length ? r.game_folders.length + " folders: " + r.game_folders.map(esc).join(", ") : "none yet: rescan below"],
     ["Render apps", r.render_apps.map(esc).join(", ")],
