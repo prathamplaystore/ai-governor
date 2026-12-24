@@ -1,0 +1,271 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AI Governor</title>
+<style>
+:root {
+  --bg: #f3f4f1; --panel: #ffffff; --fg: #1d2222; --muted: #626b6b; --line: #d8dcd7;
+  --accent: #136f6a; --accent-soft: #dcefec;
+  --ok: #2c7a39; --ok-soft: #dff0df; --warn: #9a6200; --warn-soft: #f7ead0;
+  --bad: #b03a2e; --bad-soft: #f6dfdc; --off: #6c7272; --off-soft: #e7e9e7;
+  --mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  --sans: "Segoe UI", system-ui, -apple-system, sans-serif;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #121616; --panel: #1b2020; --fg: #e4e9e8; --muted: #9aa5a4; --line: #2e3636;
+  --accent: #5cc2b9; --accent-soft: #173533; --ok: #7ccf86; --ok-soft: #1b321f;
+  --warn: #e6b65a; --warn-soft: #382c12; --bad: #f0877b; --bad-soft: #3a1d1a; --off: #9aa1a1; --off-soft: #262c2c;
+  color-scheme: dark; } }
+:root[data-theme="dark"] {
+  --bg: #121616; --panel: #1b2020; --fg: #e4e9e8; --muted: #9aa5a4; --line: #2e3636;
+  --accent: #5cc2b9; --accent-soft: #173533; --ok: #7ccf86; --ok-soft: #1b321f;
+  --warn: #e6b65a; --warn-soft: #382c12; --bad: #f0877b; --bad-soft: #3a1d1a; --off: #9aa1a1; --off-soft: #262c2c;
+  color-scheme: dark; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.45 var(--sans); }
+.wrap { max-width: 1100px; margin: 0 auto; padding: 20px 16px 48px; display: grid; gap: 16px; }
+h1 { margin: 0; font-size: 1.5rem; }
+h2 { margin: 0 0 10px; font-size: 0.8rem; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; min-width: 0; }
+.grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); }
+.top { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: baseline; justify-content: space-between; }
+.muted { color: var(--muted); }
+.mono { font-family: var(--mono); font-size: .85em; }
+.state { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
+.badge { font-weight: 700; font-size: 1.15rem; padding: 4px 12px; border-radius: 6px; }
+.s-ACTIVE { background: var(--ok-soft); color: var(--ok); }
+.s-YIELDED { background: var(--warn-soft); color: var(--warn); }
+.s-PAUSED { background: var(--off-soft); color: var(--off); }
+.s-STALE, .s-UNKNOWN { background: var(--bad-soft); color: var(--bad); }
+.chip { display: inline-block; font-size: .75rem; padding: 1px 8px; border-radius: 4px; white-space: nowrap; }
+.r-primary { background: var(--accent-soft); color: var(--accent); }
+.r-trigger { background: var(--warn-soft); color: var(--warn); }
+.r-ignored, .r-below, .r-bad { background: var(--off-soft); color: var(--off); }
+table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+th, td { text-align: left; padding: 6px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-size: .72rem; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); font-weight: 600; }
+td.n { text-align: right; font-family: var(--mono); white-space: nowrap; }
+.bar { height: 10px; border-radius: 5px; background: var(--off-soft); overflow: hidden; margin: 6px 0 2px; }
+.bar > div { height: 100%; background: var(--accent); }
+.btns { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+button, select { font: inherit; font-size: .9rem; border-radius: 6px; border: 1px solid var(--line); background: var(--panel); color: var(--fg); padding: 6px 12px; cursor: pointer; }
+button:hover { border-color: var(--accent); }
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--panel); }
+button.danger { border-color: var(--bad); color: var(--bad); }
+button.on { outline: 2px solid var(--accent); outline-offset: 1px; }
+button.link { white-space: nowrap; border: none; padding: 0 4px; color: var(--accent); background: none; font-size: .8rem; }
+button:disabled { opacity: .5; cursor: default; }
+select { max-width: 100%; }
+.rules div { display: grid; grid-template-columns: minmax(150px, 220px) 1fr; gap: 8px; padding: 5px 0; border-top: 1px solid var(--line); font-size: .9rem; }
+@media (max-width: 520px) { .rules div { grid-template-columns: 1fr; gap: 0; } }
+.steps { margin: 8px 0 0; padding-left: 18px; font-family: var(--mono); font-size: .8rem; }
+.err { color: var(--bad); }
+.scroll { overflow-x: auto; }
+.add { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+.add input { font: inherit; font-size: .9rem; padding: 5px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--fg); min-width: 0; flex: 1 1 160px; }
+.dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; background: var(--off); }
+.dot.on { background: var(--ok); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <h1>AI Governor</h1>
+    <span class="muted mono" id="updated">loading…</span>
+  </div>
+
+  <div class="card">
+    <h2>Status</h2>
+    <div class="state">
+      <span class="badge" id="state">…</span>
+      <div>
+        <div id="reason"></div>
+        <div class="muted" id="sub"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Override</h2>
+    <div class="btns" id="modes">
+      <button data-mode="gpu_mine" class="primary" id="mine">GPU to me now</button>
+      <button data-mode="auto" data-now="1" id="giveback" hidden>Give GPU back</button>
+      <button data-mode="auto">Auto (rules decide)</button>
+      <button data-mode="pause" class="lbl" data-tpl="Pause {m}">Pause model</button>
+      <button data-mode="force_on" class="lbl" data-tpl="{m} on (games still win)">Model on (games still win)</button>
+      <button data-mode="force_all" class="danger lbl" data-tpl="{m} on, ignore all rules">Model on, ignore all rules</button>
+      <label class="muted">for <select id="minutes">
+        <option value="">until I change it</option><option value="30">30 min</option><option value="60">1 hour</option>
+        <option value="120">2 hours</option><option value="240">4 hours</option></select></label>
+    </div>
+    <p class="muted" id="ovtext" style="margin:8px 0 0"></p>
+  </div>
+
+  <div class="grid">
+    <div class="card">
+      <h2>People with priority</h2>
+      <p class="muted" style="margin:0 0 8px;font-size:.9rem">While one of these Windows accounts is using the PC, this account uses no local GPU.</p>
+      <div class="scroll"><table><tbody id="prio"></tbody></table></div>
+      <div class="add">
+        <input id="prioName" placeholder="Windows account name" maxlength="64">
+        <button id="prioAdd">Add</button>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Workloads</h2>
+      <div class="scroll"><table>
+        <thead><tr><th>Name</th><th>Role</th><th>Stopped by</th></tr></thead>
+        <tbody id="wl"></tbody>
+      </table></div>
+    </div>
+  </div>
+
+  <div class="grid">
+    <div class="card">
+      <h2>Graphics memory</h2>
+      <div id="vram"></div>
+      <div class="bar"><div id="vrambar" style="width:0"></div></div>
+      <div class="scroll"><table>
+        <thead><tr><th>Program</th><th>GB</th><th>Counts as</th><th></th></tr></thead>
+        <tbody id="gpu"></tbody>
+      </table></div>
+      <p class="muted" style="font-size:.85rem;margin:8px 0 0" id="ram"></p>
+    </div>
+    <div class="card">
+      <h2>Rules</h2>
+      <div class="rules" id="rules"></div>
+      <div class="btns" style="margin-top:10px"><button id="rescan">Rescan installed games</button></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Recent events</h2>
+    <div class="scroll"><table>
+      <thead><tr><th>Time</th><th>Event</th><th>State</th><th>Detail</th></tr></thead>
+      <tbody id="log"></tbody>
+    </table></div>
+  </div>
+  <p class="muted" style="font-size:.8rem">Served by ai-governor on this PC only (127.0.0.1). The same controls work from the command line: aigov pause, wake, force-all, mine, auto.</p>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const ROLE = {primary: "the model (managed)", trigger: "trigger: model steps aside", ignored: "ignored", below: "below the limit", bad: "broken reading, not counted"};
+let last = null, busy = false;
+
+function modeText(mode, label) {
+  return {auto: `Auto: games, render apps, other GPU programs and people with priority make ${label} step aside.`,
+    pause: `Paused: ${label} stays off.`, force_on: `${label} forced on, but a game or GPU program still wins.`,
+    gpu_mine: `The GPU is yours: the priority block is lifted and ${label} stays off, until you give it back.`,
+    force_all: `All rules off: ${label} stays on even with a game or another model running. People with priority still win.`}[mode] || mode;
+}
+async function post(path, body) {
+  const r = await fetch(path, {method: "POST", headers: {"Content-Type": "application/json", "X-Governor": "1"}, body: JSON.stringify(body || {})});
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) alert(j.error || ("error " + r.status));
+  refresh();
+  return j;
+}
+function ago(ts) {
+  if (!ts) return "";
+  const m = Math.round((Date.now() / 1000 - ts) / 60);
+  return m < 1 ? "just now" : m < 60 ? m + " min ago" : m < 2880 ? Math.round(m / 60) + " h ago" : Math.round(m / 1440) + " days ago";
+}
+function until(ts) { return ts ? new Date(ts * 1000).toLocaleTimeString([], {hour: "2-digit", minute: "2-digit"}) : null; }
+
+function render(d) {
+  last = d;
+  $("updated").textContent = "updated " + new Date().toLocaleTimeString();
+  const st = $("state"); st.textContent = d.state; st.className = "badge s-" + d.state;
+  $("reason").textContent = d.state === "STALE" ? "The service is not running (no heartbeat)." : d.reason || "";
+  const prim = d.workloads.find(w => w.role === "primary");
+  $("sub").textContent = (prim ? `${prim.name}: ${prim.running ? "running" : "not running"}` : "No primary model configured") +
+    (d.since ? " · since " + ago(d.since) : "");
+
+  document.querySelectorAll("#modes .lbl").forEach(b => b.textContent = b.dataset.tpl.replace("{m}", d.label));
+  const ov = d.override || {}, mode = ov.mode || "auto";
+  document.querySelectorAll("#modes button").forEach(b => b.classList.toggle("on", b.dataset.mode === mode && b.id !== "giveback"));
+  $("giveback").hidden = mode !== "gpu_mine";
+  $("mine").hidden = !d.priority.users.length;
+  const u = until(ov.until);
+  $("ovtext").textContent = modeText(mode, d.label) + (u ? " Until " + u + "." : mode === "auto" ? "" : " No timer.") +
+    (ov.by ? " Set by " + ov.by + " " + ago(ov.set_at) + "." : "");
+
+  const present = d.priority.present.map(n => n.toLowerCase());
+  $("prio").innerHTML = d.priority.users.map(n => {
+    const here = present.includes(n.toLowerCase());
+    return `<tr><td><span class="dot ${here ? "on" : ""}"></span>${esc(n)}</td><td class="muted">${here ? "using the PC" : "away"}</td>` +
+      `<td><button class="link" data-prio="${esc(n)}">remove</button></td></tr>`;
+  }).join("") || '<tr><td class="muted">Nobody yet. Add the Windows account names of people who should get the GPU first.</td></tr>';
+
+  $("wl").innerHTML = d.workloads.map(w => `<tr><td><span class="dot ${w.running ? "on" : ""}"></span>${esc(w.name)} <span class="muted">${esc(w.type)}</span></td>` +
+    `<td>${w.role === "primary" ? "primary" : "secondary"}</td><td class="muted">${w.stop_on.map(esc).join(", ")}</td></tr>`).join("") ||
+    '<tr><td colspan="3" class="muted">None configured. Add workloads to the config file, then restart the service.</td></tr>';
+
+  if (d.vram_used == null) { $("vram").textContent = "GPU counters not readable."; }
+  else {
+    const free = d.vram_total - d.vram_used;
+    $("vram").innerHTML = `<b>${d.vram_used.toFixed(1)}</b> of ${d.vram_total} GB used · ${free.toFixed(1)} GB free`;
+    $("vrambar").style.width = Math.min(100, 100 * d.vram_used / d.vram_total) + "%";
+  }
+  const ign = d.rules.gpu_ignore_apps.map(n => n.toLowerCase());
+  $("gpu").innerHTML = d.gpu.map(p => {
+    const isIgn = ign.includes(p.name.toLowerCase());
+    const btn = p.role === "trigger" ? `<button class="link" data-ign="${esc(p.name)}" data-on="1">ignore</button>`
+      : isIgn ? `<button class="link" data-ign="${esc(p.name)}" data-on="0">stop ignoring</button>` : "";
+    return `<tr><td>${esc(p.name)} <span class="muted mono">${p.pid}</span>${p.managed ? ' <span class="muted">(workload)</span>' : ""}</td>` +
+      `<td class="n">${p.role === "bad" ? "n/a" : p.gb.toFixed(1)}</td><td><span class="chip r-${p.role}">${ROLE[p.role]}</span></td><td>${btn}</td></tr>`;
+  }).join("") || '<tr><td colspan="4" class="muted">No program is using graphics memory.</td></tr>';
+  $("ram").textContent = d.ram_free == null ? "" : `RAM: ${d.ram_free} GB free · commit ${d.commit} %`;
+
+  const r = d.rules;
+  const ignored = r.gpu_ignore_apps.length ? r.gpu_ignore_apps.map(n =>
+    `${esc(n)} <button class="link" data-ign="${esc(n)}" data-on="0">remove</button>`).join(", ") : "none";
+  $("rules").innerHTML = [
+    ["Games", r.game_folders.length ? r.game_folders.length + " folders: " + r.game_folders.map(esc).join(", ") : "none yet: rescan below"],
+    ["Render apps", r.render_apps.map(esc).join(", ")],
+    ["Other GPU programs", `any program holding ${r.other_gpu_gb} GB or more of graphics memory`],
+    ["Never counted", ignored],
+    ["Back after", `${r.resume_quiet_minutes} min after a game, ${r.gpu_resume_quiet_minutes} min after a GPU program`],
+    ["People with priority", `count as present while switched away for up to ${d.priority.away_minutes} min`],
+  ].map(([k, v]) => `<div><b>${k}</b><span>${v}</span></div>`).join("");
+
+  $("log").innerHTML = d.log.map(l => `<tr><td class="mono" style="white-space:nowrap">${esc((l.time || "").slice(5, 16).replace("T", " "))}</td>` +
+    `<td>${esc(l.event)}</td><td>${esc(l.state)}</td><td>${esc(l.reason)}</td></tr>`).join("");
+}
+
+async function refresh() {
+  if (busy) return;
+  busy = true;
+  try { render(await (await fetch("/api/status", {cache: "no-store"})).json()); }
+  catch (e) { $("updated").innerHTML = '<span class="err">governor not reachable</span>'; }
+  finally { busy = false; }
+}
+
+document.addEventListener("click", e => {
+  const b = e.target.closest("button");
+  if (!b) return;
+  if (b.dataset.mode) {
+    if (b.dataset.mode === "force_all" && !confirm("Keep the model on even while a game or another model runs? Both may slow down or run out of graphics memory.")) return;
+    post("/api/mode", {mode: b.dataset.mode, minutes: b.dataset.mode === "auto" ? null : $("minutes").value || null, resume_now: !!b.dataset.now});
+  } else if (b.dataset.ign) {
+    post("/api/ignore", {name: b.dataset.ign, on: b.dataset.on === "1"});
+  } else if (b.dataset.prio) {
+    if (confirm(`Stop giving ${b.dataset.prio} priority on the GPU?`)) post("/api/priority", {name: b.dataset.prio, on: false});
+  } else if (b.id === "prioAdd") {
+    const n = $("prioName").value.trim();
+    if (n) post("/api/priority", {name: n, on: true}).then(() => $("prioName").value = "");
+  } else if (b.id === "rescan") {
+    b.disabled = true; b.textContent = "Scanning…";
+    post("/api/rescan").then(j => { b.disabled = false; b.textContent = j.game_folders != null ? `Found ${j.game_folders} game folders` : "Rescan installed games"; });
+  }
+});
+refresh();
+setInterval(refresh, 3000);
+</script>
+</body>
+</html>

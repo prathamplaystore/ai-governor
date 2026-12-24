@@ -1,0 +1,17 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.venv/
+.pytest_cache/
+
+# a local config or state folder must never be committed
+config.json
+*.bak-*
+events.jsonl
+state.json
+override.json
+gpu_blocked.json
+heartbeat
+governor.pid

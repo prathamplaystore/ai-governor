@@ -1,0 +1,75 @@
+{
+  "_comment": "ai-governor config. Every key is optional: anything left out uses the default. Keys starting with _ are notes. After editing, run `aigov check`.",
+  "panel_port": 8099,
+  "vram_total_gb": 16.0,
+
+  "_comment_games": "The model steps aside the moment anything starts from a game folder or a render app runs, and returns resume_quiet_minutes after the last one closes. `aigov games --save` fills game_folders from your launchers.",
+  "game_folders": [],
+  "exclude_folders": [],
+  "render_apps": ["blender.exe", "resolve.exe", "Adobe Premiere Pro.exe", "AfterFX.exe", "Photoshop.exe", "obs64.exe",
+                  "HandBrake.exe", "UnrealEditor.exe", "Unity.exe", "houdini.exe", "CINEMA 4D.exe", "maya.exe", "3dsmax.exe"],
+  "resume_quiet_minutes": 10,
+
+  "_comment_gpu": "Any other program holding other_gpu_gb or more of GPU memory makes the model step aside too. It counts after gpu_confirm_polls readings in a row, stays counted while it holds gpu_release_gb, and for gpu_hold_seconds after it lets go (tools that hand the GPU back and forth count as one episode). gpu_ignore_apps never count.",
+  "other_gpu_gb": 4.0,
+  "gpu_release_gb": 2.5,
+  "gpu_confirm_polls": 2,
+  "gpu_hold_seconds": 120,
+  "gpu_resume_quiet_minutes": 5,
+  "gpu_ignore_apps": ["dwm.exe", "NVIDIA Overlay.exe"],
+
+  "_comment_priority": "Windows account names (as on the sign-in screen) that get the whole GPU. While one is at the PC, or switched away for less than priority_away_minutes, this account uses no local GPU: the primary stays off and every workload with priority_user in stop_on is stopped, re-checked every priority_enforce_seconds. `aigov mine` (GPU to me now) lifts the block until `aigov auto`.",
+  "priority_users": [],
+  "priority_away_minutes": 120,
+
+  "_comment_workloads": "What the governor controls. role primary = the model it starts when the GPU is free and stops when it is not (a process workload with a start command). Every other workload is only ever stopped, while one of its stop_on triggers is present: game, render, gpu_app, priority_user. Set enabled to true for the ones you use.",
+  "workloads": [
+    {
+      "name": "My local model",
+      "enabled": false,
+      "type": "process",
+      "role": "primary",
+      "match": {"exe": "llama-server.exe", "cmdline_contains": "--port 8081"},
+      "start": ["llama-server.exe", "-m", "C:\\models\\my-model.gguf", "--port", "8081", "-ngl", "99"],
+      "cwd": "",
+      "vram_gb": 12,
+      "commit_pct": 18,
+      "_comment": "vram_gb: GPU memory it needs; it is not started while less is free. commit_pct: how much it raises Windows commit charge; it is not started if that would pass max_commit_pct (90)."
+    },
+    {
+      "name": "LM Studio",
+      "enabled": false,
+      "type": "lmstudio",
+      "stop_on": ["priority_user"],
+      "_comment": "Unloads every LM Studio model (lms unload --all)."
+    },
+    {
+      "name": "Ollama",
+      "enabled": false,
+      "type": "ollama",
+      "url": "http://127.0.0.1:11434",
+      "stop_on": ["game", "render", "priority_user"]
+    },
+    {
+      "name": "ComfyUI",
+      "enabled": false,
+      "type": "comfyui",
+      "stop_on": ["priority_user"],
+      "_comment": "Interrupts the running job, clears the queue and frees its models."
+    },
+    {
+      "name": "Second model server",
+      "enabled": false,
+      "type": "process",
+      "match": {"exe": "llama-server.exe", "cmdline_contains": "--port 8080"},
+      "stop_on": ["game", "render", "priority_user"],
+      "_comment": "A secondary is killed, never restarted: start it again yourself."
+    }
+  ],
+
+  "_comment_notify": "Messages on state changes and priority logins. webhook_url gets POST {\"text\": ..., \"content\": ...} (works with ntfy, Slack and Discord webhooks). Keep the URL out of this file: put it in an environment variable and name the variable in webhook_url_env. command runs with the message as its last argument.",
+  "notify": {"webhook_url_env": "", "webhook_url": "", "command": []},
+
+  "_comment_hooks": "on_state_change runs on every state change with AIGOV_STATE, AIGOV_PREVIOUS and AIGOV_REASON set.",
+  "hooks": {"on_state_change": []}
+}
