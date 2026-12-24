@@ -71,7 +71,7 @@ flap.
 Windows 10 or 11 and Python 3.10 or newer.
 
 ```bash
-pip install git+https://github.com/prathamplaystore-svg/ai-governor
+pip install git+https://github.com/prathamplaystore/ai-governor
 aigov init      # writes a config with your games and GPU size filled in
 ```
 
