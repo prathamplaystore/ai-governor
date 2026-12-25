@@ -47,4 +47,5 @@ away fast when a game, another AI tool or a person with priority does. Public re
   `chrome --headless=new --window-size=W,H --virtual-time-budget=3000 --screenshot=out.png URL`.
 - Commit as `prathamplaystore <270572423+prathamplaystore@users.noreply.github.com>`.
 
-Add to this list whenever Claude gets something wrong in this repo.
+Whenever the user corrects you, or you find you got something wrong, add one line here
+straight away (no need to ask) and tell the user you added it.
