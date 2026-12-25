@@ -47,5 +47,6 @@ away fast when a game, another AI tool or a person with priority does. Public re
   `chrome --headless=new --window-size=W,H --virtual-time-budget=3000 --screenshot=out.png URL`.
 - Commit as `prathamplaystore <270572423+prathamplaystore@users.noreply.github.com>`.
 
-Whenever the user corrects you, or you find you got something wrong, add one line here
-straight away (no need to ask) and tell the user you added it.
+New rules get here only with the user's OK: propose each as `You: confirm CLAUDE.md rule: ...`
+in `TODOS.md` and ask. On yes, add it here and remove the to-do; on no, just remove it.
+`TODOS.md` is gitignored in this public repo, so it stays local.

@@ -15,3 +15,6 @@ override.json
 gpu_blocked.json
 heartbeat
 governor.pid
+
+# local to-do list (can name people or private plans)
+TODOS.md
