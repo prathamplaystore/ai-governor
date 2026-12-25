@@ -14,6 +14,7 @@ DEFAULTS = {
     "vram_total_gb": 16.0,
     "max_commit_pct": 90.0,
     "start_backoff_seconds": 60,
+    "model_load_seconds": 60,  # how long the primary takes to load; only used for the panel countdown
     # games and render apps: the model steps aside the moment one starts
     "game_folders": [],
     "exclude_folders": [],

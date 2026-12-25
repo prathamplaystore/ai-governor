@@ -56,7 +56,16 @@ button:hover { border-color: var(--accent); }
 button.primary { background: var(--accent); border-color: var(--accent); color: var(--panel); }
 button.accent { border-color: var(--accent); color: var(--accent); }
 button.danger { border-color: var(--bad); color: var(--bad); }
-button.on { outline: 2px solid var(--accent); outline-offset: 1px; }
+button.mine { background: var(--bad-soft); border-color: var(--bad); color: var(--bad); font-weight: 600; }
+/* the selected override is filled; every other button stays plain */
+button.on { background: var(--accent); border-color: var(--accent); color: var(--panel); font-weight: 600; }
+button.danger.on { background: var(--bad); border-color: var(--bad); color: var(--panel); }
+/* GPU to me: always red text on a light-red button; selected adds a ring and a tick */
+button.mine.on { background: var(--bad-soft); color: var(--bad); border-color: var(--bad); outline: 3px solid var(--bad); outline-offset: 2px; }
+button.mine.on::before { content: "\2713  "; }
+button.kill { background: var(--bad); border-color: var(--bad); color: var(--panel); font-weight: 600; }
+.callout { border-left: 4px solid var(--bad); background: var(--bad-soft); padding: 8px 12px; border-radius: 4px; margin: 0 0 10px; font-size: .9rem; }
+#explain { margin-top: 2px; }
 button.link { white-space: nowrap; border: none; padding: 0 4px; color: var(--accent); background: none; font-size: .8rem; }
 button:disabled { opacity: .5; cursor: default; }
 select { max-width: 100%; }
@@ -84,6 +93,7 @@ select { max-width: 100%; }
       <span class="badge" id="state">…</span>
       <div>
         <div id="reason"></div>
+        <div id="explain"></div>
         <div class="muted" id="sub"></div>
       </div>
     </div>
@@ -92,7 +102,7 @@ select { max-width: 100%; }
   <div class="card">
     <h2>Override</h2>
     <div class="btns" id="modes">
-      <button data-mode="gpu_mine" class="accent" id="mine">GPU to me now</button>
+      <button data-mode="gpu_mine" class="mine" id="mine">GPU to me now</button>
       <button data-mode="auto" data-now="1" id="giveback" hidden>Give GPU back</button>
       <button data-mode="auto">Auto (rules decide)</button>
       <button data-mode="pause" class="lbl" data-tpl="Pause {m}">Pause model</button>
@@ -103,6 +113,17 @@ select { max-width: 100%; }
         <option value="120">2 hours</option><option value="240">4 hours</option></select></label>
     </div>
     <p class="muted" id="ovtext" style="margin:8px 0 0"></p>
+  </div>
+
+  <div class="card">
+    <h2>Empty GPU now</h2>
+    <p class="callout"><b>Stops every workload the governor manages, even one you are using:</b>
+      the model and every workload in your config (LM Studio and Ollama models are unloaded; ComfyUI's
+      running job is stopped, its queue cleared and its models freed).
+      Games and other programs are not closed. Then the override above takes over without the usual wait:
+      Auto brings the model back in about a minute; GPU to me and Pause keep it off.</p>
+    <div class="btns"><button class="kill" id="empty">Empty GPU now</button></div>
+    <ol class="steps" id="esteps"></ol>
   </div>
 
   <div class="grid">
@@ -176,6 +197,10 @@ function ago(ts) {
   const m = Math.round((Date.now() / 1000 - ts) / 60);
   return m < 1 ? "just now" : m < 60 ? m + " min ago" : m < 2880 ? Math.round(m / 60) + " h ago" : Math.round(m / 1440) + " days ago";
 }
+function countdown(ts) {
+  const s = Math.max(0, Math.round(ts - Date.now() / 1000)), m = Math.floor(s / 60);
+  return "in " + (m ? m + " min " : "") + (s % 60) + " s (about " + until(ts) + ")";
+}
 function until(ts) { return ts ? new Date(ts * 1000).toLocaleTimeString([], {hour: "2-digit", minute: "2-digit"}) : null; }
 
 function render(d) {
@@ -183,6 +208,11 @@ function render(d) {
   $("updated").textContent = "updated " + new Date().toLocaleTimeString();
   const st = $("state"); st.textContent = d.state; st.className = "badge s-" + d.state;
   $("reason").textContent = d.state === "STALE" ? "The service is not running (no heartbeat)." : d.reason || "";
+  const ex = d.explain || {};
+  $("explain").innerHTML = ex.why && d.state !== "STALE" ? esc(ex.why) + " <b>Next:</b> " + esc(ex.next) +
+    (ex.next_at ? " " + esc(countdown(ex.next_at)) : "") + "." : "";
+  $("esteps").innerHTML = (d.job.steps || []).map(s => `<li>${esc(s)}</li>`).join("");
+  $("empty").disabled = d.job.running;
   const prim = d.workloads.find(w => w.role === "primary");
   $("sub").textContent = (prim ? `${prim.name}: ${prim.running ? "running" : "not running"}` : "No primary model configured") +
     (d.since ? " · since " + ago(d.since) : "");
@@ -253,6 +283,9 @@ document.addEventListener("click", e => {
   if (b.dataset.mode) {
     if (b.dataset.mode === "force_all" && !confirm("Keep the model on even while a game or another model runs? Both may slow down or run out of graphics memory.")) return;
     post("/api/mode", {mode: b.dataset.mode, minutes: b.dataset.mode === "auto" ? null : $("minutes").value || null, resume_now: !!b.dataset.now});
+  } else if (b.id === "empty") {
+    if (!confirm("Stop every workload on the GPU now, even one you are using? A running image job is stopped and its queue cleared.")) return;
+    post("/api/empty");
   } else if (b.dataset.ign) {
     post("/api/ignore", {name: b.dataset.ign, on: b.dataset.on === "1"});
   } else if (b.dataset.prio) {

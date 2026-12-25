@@ -209,12 +209,42 @@ SCENARIOS = {
 }
 
 
+EXPLAIN = {
+    "active": {
+        "why": "Override is Auto and nothing else needs the GPU.",
+        "next": "none: Qwen3 14B stays on until a game, a GPU program or a person with priority needs the GPU",
+        "next_at": None,
+    },
+    "game": {
+        "why": "Override is Auto, but Cyberpunk 2077 (Cyberpunk2077.exe) is running; games always win.",
+        "next": "Qwen3 14B starts 10 min after the game closes",
+        "next_at": None,
+    },
+    "priority": {
+        "why": "Override is Auto, but Alex is using the PC; that beats every override except GPU to me.",
+        "next": "Qwen3 14B can start after Alex signs out, or 120 min after they switch away",
+        "next_at": None,
+    },
+    "mine": {
+        "why": "Override is GPU to me: Qwen3 14B stays off and the priority block is lifted.",
+        "next": "Qwen3 14B comes back after Give GPU back or Auto",
+        "next_at": None,
+    },
+}
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--scenario", choices=sorted(SCENARIOS), default="active")
     ap.add_argument("--port", type=int, default=8098)
     a = ap.parse_args()
-    data = {**BASE, **SCENARIOS[a.scenario], "now": NOW}
+    data = {
+        **BASE,
+        **SCENARIOS[a.scenario],
+        "now": NOW,
+        "explain": EXPLAIN[a.scenario],
+        "job": {"running": False, "steps": []},
+    }
 
     class H(BaseHTTPRequestHandler):
         def log_message(self, *args):

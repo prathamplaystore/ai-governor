@@ -22,6 +22,8 @@ class Panel:
     def __init__(self, cfg, svc):
         self.cfg, self.svc = cfg, svc
         self._wl = {"at": 0.0, "data": []}
+        self.job = {"running": False, "steps": []}  # the Empty GPU job, shown on the panel
+        self._lock = threading.Lock()
 
     def _workloads(self):
         """Workload rows, cached 10 s (asking LM Studio takes about a second)."""
@@ -95,6 +97,8 @@ class Panel:
             "triggers": st.get("triggers", []),
             "override": state.read_override(),
             "label": svc.label,
+            "explain": dict(getattr(svc, "explain", None) or {}),
+            "job": self.job,
             "workloads": self._workloads(),
             "gpu": gpu,
             "vram_used": None if used is None else round(used, 2),
@@ -122,6 +126,84 @@ class Panel:
         ov = state.set_override(mode, minutes, by="panel", resume_now=resume_now)
         state.log(ov["mode"], "", f"until {state.fmt_until(ov.get('until'))} (panel)")
         return ov
+
+    # ---- Empty GPU now ------------------------------------------------------------------------
+
+    def empty(self):
+        """Stop every workload (the primary and all secondaries), even one in use, then let the
+        current override decide without the usual wait. Games and other programs are reported,
+        never closed. Runs in the background; progress shows in status()["job"]."""
+        with self._lock:
+            if self.job["running"]:
+                raise ValueError("Empty GPU is already running")
+            self.job = {"running": True, "steps": []}
+        threading.Thread(target=self._empty, daemon=True).start()
+        return {"ok": True}
+
+    def _step(self, text):
+        self.job["steps"].append(f"{time.strftime('%H:%M:%S')} {text}")
+
+    def _others(self):
+        """Programs still holding a trigger's worth of graphics memory that the governor doesn't manage."""
+        cfg, svc = self.cfg, self.svc
+        per_pid, _ = winapi.gpu_memory()
+        own = svc._primary_pids()
+        for w in svc.secondaries:
+            own |= svc._own_pids(w)
+        ignore = {n.lower() for n in cfg.get("gpu_ignore_apps", [])}
+        left = {}
+        for pid, gb in (per_pid or {}).items():
+            if pid in own or not cfg["other_gpu_gb"] <= gb <= cfg["vram_total_gb"]:
+                continue
+            try:
+                name = psutil.Process(pid).name()
+            except psutil.Error:
+                continue
+            if name.lower() not in ignore:
+                left[pid] = name
+        return left
+
+    def _empty(self, wait_s=20):
+        svc = self.svc
+        try:
+            self._step("Empty GPU: stopping every workload")
+            for w in ([svc.primary] if svc.primary else []) + svc.secondaries:
+                try:
+                    if w.running():
+                        t0 = time.time()
+                        done = w.stop()
+                        what = ", ".join(done) if isinstance(done, list) and done else "stopped"
+                        self._step(f"{w.name}: {what} ({time.time() - t0:.1f} s)")
+                except Exception as ex:  # one stubborn workload must not stop the rest
+                    self._step(f"{w.name}: not stopped ({ex})")
+            self._wl["at"] = 0.0
+            t0 = time.time()  # give the driver a moment to hand the memory back
+            while self._others() and time.time() - t0 < wait_s:
+                time.sleep(1)
+            left = self._others()
+            if left:
+                self._step(
+                    "still on the GPU (not closed): " + ", ".join(sorted(set(left.values())))
+                )
+            ov = state.read_override()
+            ov.pop("expired", None)
+            ov.update(set_at=time.time(), resume_now=True)  # skip the quiet wait
+            state.write_json(state.path("override.json"), ov)
+            label = svc.label
+            self._step(
+                {
+                    "gpu_mine": f"done: the GPU is empty and still yours; {label} stays off",
+                    "pause": f"done: the GPU is empty; {label} stays paused",
+                }.get(
+                    ov.get("mode", "auto"),
+                    f"done: the override decides now ({label} back in about a minute if nothing else needs the GPU)",
+                )
+            )
+            state.log("empty GPU", "", "; ".join(s[9:] for s in self.job["steps"][1:])[:300])
+        except Exception as ex:
+            self._step(f"error: {ex}")
+        finally:
+            self.job["running"] = False
 
     def _edit_list(self, key, name, on):
         names = [n for n in self.cfg.get(key, []) if n.lower() != name.lower()]
@@ -220,6 +302,8 @@ def start(cfg, svc):
                     )
                 if self.path == "/api/rescan":
                     return self._send(200, panel.rescan())
+                if self.path == "/api/empty":
+                    return self._send(200, panel.empty())
                 self._send(404, {"error": "not found"})
             except (ValueError, KeyError, TypeError) as ex:
                 self._send(400, {"error": str(ex)})

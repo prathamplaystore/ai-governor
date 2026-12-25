@@ -82,3 +82,41 @@ def test_mode_ignore_and_priority_edits(server, cfg):
     assert server("POST", "/api/priority", {"name": "ALICE", "on": False})[1] == {
         "priority_users": []
     }
+
+
+def test_status_carries_the_explain_line(server):
+    st = server("GET", "/api/status")[1]
+    assert "explain" in st and st["job"] == {"running": False, "steps": []}
+
+
+def test_empty_gpu_stops_every_workload_and_skips_the_wait(cfg, monkeypatch):
+    import time
+
+    from test_service import FakeWorkload as FW
+
+    from aigovernor import winapi
+
+    monkeypatch.setattr(winapi, "gpu_memory", lambda: ({}, 0.0))
+    primary, second = FW("My model", role="primary"), FW("LM Studio")
+    svc = service.Service(
+        cfg,
+        games=FakeGames(),
+        gpu=FakeGpu(),
+        users=FakeUsers(),
+        primary=primary,
+        secondaries=[second],
+    )
+    state.set_override("gpu_mine", by="test")
+    p = panel.Panel(cfg, svc)
+    p.empty()
+    t0 = time.time()
+    while p.job["running"] and time.time() - t0 < 10:
+        time.sleep(0.05)
+    assert not primary.on and not second.on
+    ov = state.read_override()
+    assert ov["mode"] == "gpu_mine" and ov.get("resume_now")
+    assert "still yours" in p.job["steps"][-1]
+
+
+def test_empty_gpu_needs_the_header(server):
+    assert server("POST", "/api/empty", {}, headers={"X-Governor": None})[0] == 403

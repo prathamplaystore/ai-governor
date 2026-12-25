@@ -179,7 +179,15 @@ GPU:
 
 The **panel** at `http://127.0.0.1:8099/` has the same overrides plus the live picture: every
 program using graphics memory and how it counts, your workloads, who has priority and whether
-they're here, and recent events. You can ignore a GPU program, add or remove people with
+they're here, and recent events. Under the state it says **why**, in plain words, **what happens
+next**, and **when**, with a countdown where there is one ("Override is Auto, but Cyberpunk 2077
+is running; games always win. Next: the model starts 10 min after the game closes"). Set
+`model_load_seconds` to your model's load time to make that countdown accurate.
+
+**Empty GPU now** (panel only) stops every workload at once, even one you're using: the model,
+LM Studio and Ollama models, and ComfyUI's running job and queue. Games and other programs are
+listed, never closed. Then your override takes over without the usual wait: Auto brings the
+model back in about a minute, while GPU to me and Pause keep it off. It asks before it runs. You can ignore a GPU program, add or remove people with
 priority, and rescan games from it. It only listens on 127.0.0.1, and its write requests need a
 header no other website can send.
 
@@ -215,6 +223,7 @@ lights, or anything else.
 
 - `aigov status` prints JSON: `state`, `reason`, `triggers`, `override`, `gpu_blocked`, and
   `STALE` when the service isn't running.
+- The panel's `GET /api/status` adds `explain` (`why`, `next`, `next_at` as a Unix time or null).
 - Before loading anything on the GPU, check for `%LOCALAPPDATA%\ai-governor\gpu_blocked.json`.
 - `events.jsonl` in the same folder is the full decision log, one JSON object per line.
 

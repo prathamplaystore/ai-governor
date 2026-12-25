@@ -29,6 +29,8 @@ class Service:
         self.enforced = {}  # workload name -> (time, trigger kinds) of the last enforcement
         self.reported = set()  # GPU PIDs already reported while a priority user is present
         self.label = self.primary.name if self.primary else "Local AI"
+        self.started_at = 0.0  # when the primary was last started (panel countdown)
+        self.explain = {}  # why / next / next_at for the panel (decide.explain)
 
     # ---- helpers --------------------------------------------------------------------------------------------------
 
@@ -171,7 +173,7 @@ class Service:
         gpu_found = self.gpu.poll(lambda: self._primary_pids() | set(self.games.triggers))
         gpu_apps = sorted(set(gpu_found.values()))
         if not gpu_apps and self.gpu.holding():
-            gpu_apps = ["GPU programs taking turns"]
+            gpu_apps = [decide.TAKING_TURNS]
         triggers = sorted(set(games) | set(gpu_apps))
         if games:
             self.last_game = now
@@ -186,15 +188,14 @@ class Service:
             else 0,
         )
 
-        new, why = decide.decide(
-            decide.Inputs(
-                mode=mode,
-                until=until,
-                priority_users=prio,
-                triggers=triggers,
-                quiet_left_s=quiet_left,
-            )
+        inputs = decide.Inputs(
+            mode=mode,
+            until=until,
+            priority_users=prio,
+            triggers=triggers,
+            quiet_left_s=quiet_left,
         )
+        new, why = decide.decide(inputs)
 
         # the primary
         if self.primary:
@@ -208,6 +209,26 @@ class Service:
                 state.log("model stopped", new, f"{why} (took {time.time() - t0:.2f} s{since})")
             elif new == "ACTIVE" and not self.primary.running():
                 self.primary.start(cfg, on_done=self._notify)
+                self.started_at = now
+
+        load_s = cfg["model_load_seconds"]
+        hold_s = cfg["gpu_hold_seconds"] + cfg["gpu_resume_quiet_minutes"] * 60 + load_s
+        self.explain = decide.explain(
+            inputs,
+            new,
+            label=self.label,
+            games=sorted(set(games)),
+            gpu_apps=gpu_apps,
+            now=now,
+            load_s=load_s,
+            game_quiet_min=cfg["resume_quiet_minutes"],
+            gpu_wait_s=hold_s,
+            holding_next_at=(getattr(self.gpu, "last_busy", 0.0) or now) + hold_s
+            if gpu_apps == [decide.TAKING_TURNS]
+            else None,
+            loading_until=self.started_at + load_s if self.started_at else None,
+            away_min=cfg["priority_away_minutes"],
+        )
 
         # the secondaries
         kinds = set(self.games.running_kinds())
