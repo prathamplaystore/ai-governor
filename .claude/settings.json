@@ -1,0 +1,41 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(.venv/Scripts/python.exe -m pytest:*)",
+      "Bash(.venv/Scripts/python -m pytest:*)",
+      "Bash(python -m pytest:*)",
+      "Bash(.venv/Scripts/ruff.exe check:*)",
+      "Bash(.venv/Scripts/ruff.exe format:*)",
+      "Bash(ruff check:*)",
+      "Bash(ruff format:*)",
+      "Bash(.venv/Scripts/aigov.exe check:*)",
+      "Bash(.venv/Scripts/aigov.exe status:*)",
+      "Bash(aigov check:*)",
+      "Bash(aigov status:*)",
+      "Bash(git status:*)",
+      "Bash(git diff:*)",
+      "Bash(git log:*)",
+      "Bash(git show:*)"
+    ],
+    "deny": [
+      "Bash(aigov stop:*)",
+      "Bash(.venv/Scripts/aigov.exe stop:*)",
+      "Bash(taskkill:*)",
+      "Bash(schtasks:*)"
+    ]
+  },
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python \"$CLAUDE_PROJECT_DIR/.claude/hooks/format.py\"",
+            "timeout": 60
+          }
+        ]
+      }
+    ]
+  }
+}
