@@ -15,6 +15,7 @@ Order, highest first:
   7. a trigger ended less than the quiet time ago -> YIELDED (resuming soon)
   8. otherwise                              -> ACTIVE
 """
+
 from dataclasses import dataclass, field
 
 from .state import fmt_until
@@ -24,15 +25,20 @@ from .state import fmt_until
 class Inputs:
     mode: str = "auto"
     until: float | None = None
-    priority_users: list = field(default_factory=list)   # present right now (already empty while gpu_mine)
-    triggers: list = field(default_factory=list)          # games, render apps, GPU programs (descriptions)
+    priority_users: list = field(
+        default_factory=list
+    )  # present right now (already empty while gpu_mine)
+    triggers: list = field(default_factory=list)  # games, render apps, GPU programs (descriptions)
     quiet_left_s: float = 0.0
 
 
 def decide(i: Inputs) -> tuple[str, str]:
     """Return (state, reason)."""
     if i.priority_users and i.mode != "gpu_mine":
-        return "YIELDED", f"{', '.join(i.priority_users)} is using this PC (local GPU off for this account)"
+        return (
+            "YIELDED",
+            f"{', '.join(i.priority_users)} is using this PC (local GPU off for this account)",
+        )
     if i.mode == "force_all":
         return "ACTIVE", f"forced on, all rules off until {fmt_until(i.until)}"
     if i.mode == "gpu_mine":

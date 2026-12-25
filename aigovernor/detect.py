@@ -3,6 +3,7 @@
 Each detector takes its readers as arguments (defaulting to the real Windows ones), so tests can
 feed it made-up readings.
 """
+
 import os
 import time
 
@@ -19,9 +20,13 @@ class GameDetector:
 
     def __init__(self, cfg, process_iter=psutil.process_iter):
         # (match key, display name): matching ignores case, the name shown keeps it
-        self.folders = [(os.path.normcase(os.path.normpath(f)) + os.sep, os.path.basename(os.path.normpath(f)))
-                        for f in cfg["game_folders"]]
-        self.exclude = [os.path.normcase(os.path.normpath(f)) + os.sep for f in cfg["exclude_folders"]]
+        self.folders = [
+            (os.path.normcase(os.path.normpath(f)) + os.sep, os.path.basename(os.path.normpath(f)))
+            for f in cfg["game_folders"]
+        ]
+        self.exclude = [
+            os.path.normcase(os.path.normpath(f)) + os.sep for f in cfg["exclude_folders"]
+        ]
         self.renders = {n.lower() for n in cfg["render_apps"]}
         self.process_iter = process_iter
         self.seen, self.triggers, self.kinds, self.started = set(), {}, {}, {}
@@ -88,8 +93,11 @@ class GpuWatch:
         self.last, self.found, self.pending, self.last_busy = 0.0, {}, {}, 0.0
 
     def holding(self):
-        return bool(not self.found and self.last_busy
-                    and self.clock() - self.last_busy < self.cfg.get("gpu_hold_seconds", 0))
+        return bool(
+            not self.found
+            and self.last_busy
+            and self.clock() - self.last_busy < self.cfg.get("gpu_hold_seconds", 0)
+        )
 
     def poll(self, skip_pids=lambda: set(), force=False):
         """{pid: description}. skip_pids returns PIDs never counted (the primary model, games already counted)."""
@@ -100,9 +108,14 @@ class GpuWatch:
         skip = skip_pids() if per_pid else set()
         # Read on every poll: the panel edits the ignore list live.
         ignore = {n.lower() for n in self.cfg.get("gpu_ignore_apps", [])}
-        self.found = {p: v for p, v in self.found.items() if v.removeprefix("GPU app ").lower() not in ignore}
+        self.found = {
+            p: v for p, v in self.found.items() if v.removeprefix("GPU app ").lower() not in ignore
+        }
         need = max(1, int(self.cfg.get("gpu_confirm_polls", 1)))
-        release = min(self.cfg["other_gpu_gb"], float(self.cfg.get("gpu_release_gb", self.cfg["other_gpu_gb"])))
+        release = min(
+            self.cfg["other_gpu_gb"],
+            float(self.cfg.get("gpu_release_gb", self.cfg["other_gpu_gb"])),
+        )
         found, pending = {}, {}
         for pid, gb in (per_pid or {}).items():
             # A reading above the card's size is a broken counter, not real use.
@@ -127,7 +140,11 @@ class GpuWatch:
             self.last_busy = self.clock()
         new = set(found) - set(self.found)
         if new:
-            state.log("GPU app found", "", ", ".join(f"{found[p]} ({per_pid[p]:.1f} GB)" for p in sorted(new)))
+            state.log(
+                "GPU app found",
+                "",
+                ", ".join(f"{found[p]} ({per_pid[p]:.1f} GB)" for p in sorted(new)),
+            )
         self.found = found
         return found
 

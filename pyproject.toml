@@ -13,7 +13,7 @@ dependencies = ["psutil>=5.9"]
 classifiers = ["Operating System :: Microsoft :: Windows", "Programming Language :: Python :: 3"]
 
 [project.optional-dependencies]
-dev = ["pytest>=8.0"]
+dev = ["pytest>=8.0", "ruff>=0.17"]
 
 [project.scripts]
 aigov = "aigovernor.cli:main"
@@ -26,3 +26,11 @@ aigovernor = ["panel.html", "config.example.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+extend-exclude = [".venv"]
+
+[tool.ruff.lint]
+# Broad excepts are deliberate: long runs must log and carry on, never crash.
+ignore = ["BLE001", "S110", "PLW1510"]

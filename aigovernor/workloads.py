@@ -13,6 +13,7 @@ Types:
 
 Only processes owned by the Windows account the governor runs as are ever touched.
 """
+
 import json
 import os
 import re
@@ -34,12 +35,16 @@ def mine(p):
     try:
         return (p.username() or "").split("\\")[-1].lower() == ME
     except psutil.Error:
-        return False          # other accounts' processes are not readable without admin: never ours
+        return False  # other accounts' processes are not readable without admin: never ours
 
 
 def _post(url, body, timeout=10):
-    req = urllib.request.Request(url, data=json.dumps(body).encode(), headers={"Content-Type": "application/json"},
-                                 method="POST")
+    req = urllib.request.Request(
+        url,
+        data=json.dumps(body).encode(),
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
     with urllib.request.urlopen(req, timeout=timeout) as r:
         return r.read()
 
@@ -67,7 +72,9 @@ class Workload:
         self.stop_on = set(spec.get("stop_on", ["game", "render", "priority_user"]))
         bad = self.stop_on - set(TRIGGER_KINDS)
         if bad:
-            raise ValueError(f"workload {self.name!r}: unknown stop_on {sorted(bad)} (use {', '.join(TRIGGER_KINDS)})")
+            raise ValueError(
+                f"workload {self.name!r}: unknown stop_on {sorted(bad)} (use {', '.join(TRIGGER_KINDS)})"
+            )
 
     def pids(self):
         """PIDs of this workload's own processes (owned by this account)."""
@@ -134,15 +141,20 @@ class ProcessWorkload(Workload):
         if self.vram_gb and used is not None:
             free = cfg["vram_total_gb"] - used
             if free < self.vram_gb:
-                return False, f"{free:.1f} GB GPU memory free, {self.name} needs ~{self.vram_gb:.0f} GB"
+                return (
+                    False,
+                    f"{free:.1f} GB GPU memory free, {self.name} needs ~{self.vram_gb:.0f} GB",
+                )
         if self.commit_pct:
             try:
                 _, commit = memory()
             except Exception:
                 return True, "commit unreadable"
             if commit + self.commit_pct > cfg["max_commit_pct"]:
-                return False, (f"commit {commit:.0f} % + ~{self.commit_pct:.0f} for {self.name} "
-                               f"would pass {cfg['max_commit_pct']:.0f} %")
+                return False, (
+                    f"commit {commit:.0f} % + ~{self.commit_pct:.0f} for {self.name} "
+                    f"would pass {cfg['max_commit_pct']:.0f} %"
+                )
         return True, "fits"
 
     def start(self, cfg, on_done=None):
@@ -161,19 +173,30 @@ class ProcessWorkload(Workload):
         def _run():
             try:
                 # No pipes: a server that inherits them would block us until it exits.
-                p = subprocess.Popen(self.start_cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                                     stderr=subprocess.DEVNULL, creationflags=winapi.NO_WINDOW,
-                                     cwd=self.spec.get("cwd") or None)
+                p = subprocess.Popen(
+                    self.start_cmd,
+                    stdin=subprocess.DEVNULL,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    creationflags=winapi.NO_WINDOW,
+                    cwd=self.spec.get("cwd") or None,
+                )
                 t0 = time.time()
                 while time.time() - t0 < float(self.spec.get("start_timeout_seconds", 120)):
                     if self.running():
-                        state.log("started", "ACTIVE", f"{self.name} after {time.time() - t0:.1f} s")
+                        state.log(
+                            "started", "ACTIVE", f"{self.name} after {time.time() - t0:.1f} s"
+                        )
                         return
                     if p.poll() not in (None, 0):
                         break
                     time.sleep(1)
-                state.log("start failed", "ACTIVE", f"{self.name}: not running after the start command"
-                          + (f" (exit {p.returncode})" if p.returncode not in (None, 0) else ""))
+                state.log(
+                    "start failed",
+                    "ACTIVE",
+                    f"{self.name}: not running after the start command"
+                    + (f" (exit {p.returncode})" if p.returncode not in (None, 0) else ""),
+                )
                 if on_done:
                     on_done(f"{self.name} did not start. Check its start command.")
             except Exception as ex:
@@ -189,22 +212,34 @@ class LMStudioWorkload(Workload):
     type = "lmstudio"
 
     def _lms(self, *args, timeout=60):
-        exe = shutil.which("lms") or os.path.join(os.path.expanduser("~"), ".lmstudio", "bin", "lms.exe")
-        r = subprocess.run([exe, *args], capture_output=True, text=True, encoding="utf-8", errors="replace",
-                           timeout=timeout, stdin=subprocess.DEVNULL, creationflags=winapi.NO_WINDOW)
+        exe = shutil.which("lms") or os.path.join(
+            os.path.expanduser("~"), ".lmstudio", "bin", "lms.exe"
+        )
+        r = subprocess.run(
+            [exe, *args],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=timeout,
+            stdin=subprocess.DEVNULL,
+            creationflags=winapi.NO_WINDOW,
+        )
         return r.returncode, r.stdout or ""
 
     def _app_running(self):
         # Only ask LM Studio when this account runs it: the lms CLI may otherwise start it.
-        return any((p.info["name"] or "").lower() == "lm studio.exe" and mine(p)
-                   for p in psutil.process_iter(["name"]))
+        return any(
+            (p.info["name"] or "").lower() == "lm studio.exe" and mine(p)
+            for p in psutil.process_iter(["name"])
+        )
 
     def loaded(self):
         if not self._app_running():
             return []
         rc, out = self._lms("ps", "--json")
         try:
-            data = json.loads(out[out.index("["):]) if rc == 0 else []
+            data = json.loads(out[out.index("[") :]) if rc == 0 else []
         except ValueError:
             data = []
         return [m.get("identifier") or m.get("modelKey") or "?" for m in data]
@@ -240,12 +275,17 @@ class ComfyUIWorkload(Workload):
                 cmd = p.info["cmdline"] or []
                 if not any(a.replace("\\", "/").endswith("main.py") for a in cmd):
                     continue
-                if "comfyui" not in " ".join(cmd).lower() and "comfyui" not in (p.cwd() or "").lower():
+                if (
+                    "comfyui" not in " ".join(cmd).lower()
+                    and "comfyui" not in (p.cwd() or "").lower()
+                ):
                     continue
                 if not mine(p):
                     continue
                 m = re.search(r"--port[ =](\d+)", " ".join(cmd))
-                out.append((p.info["pid"], int(m.group(1)) if m else int(self.spec.get("port", 8188))))
+                out.append(
+                    (p.info["pid"], int(m.group(1)) if m else int(self.spec.get("port", 8188)))
+                )
             except (psutil.Error, TypeError):
                 pass
         return out
@@ -279,7 +319,10 @@ class OllamaWorkload(Workload):
 
     def loaded(self):
         try:
-            return [m.get("name") or m.get("model") for m in _get_json(self.url + "/api/ps").get("models", [])]
+            return [
+                m.get("name") or m.get("model")
+                for m in _get_json(self.url + "/api/ps").get("models", [])
+            ]
         except Exception:
             return []
 
@@ -311,8 +354,10 @@ def build(cfg):
             continue
         cls = TYPES.get(spec.get("type"))
         if not cls:
-            raise ValueError(f"workload {spec.get('name')!r}: unknown type {spec.get('type')!r} "
-                             f"(use {', '.join(TYPES)})")
+            raise ValueError(
+                f"workload {spec.get('name')!r}: unknown type {spec.get('type')!r} "
+                f"(use {', '.join(TYPES)})"
+            )
         w = cls(spec)
         if w.role == "primary":
             if primary:

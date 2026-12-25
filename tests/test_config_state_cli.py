@@ -5,7 +5,10 @@ import pytest
 from aigovernor import cli, config, state, workloads
 
 
-@pytest.mark.parametrize("text, minutes", [("", None), ("90", 90), ("30m", 30), ("2h", 120), ("1h30m", 90), ("45min", 45)])
+@pytest.mark.parametrize(
+    "text, minutes",
+    [("", None), ("90", 90), ("30m", 30), ("2h", 120), ("1h30m", 90), ("45min", 45)],
+)
 def test_parse_minutes(text, minutes):
     assert state.parse_minutes(text) == minutes
 
@@ -50,13 +53,16 @@ def test_example_config_is_valid_and_every_workload_builds_when_enabled():
     assert {w.type for w in secondaries} == {"lmstudio", "ollama", "comfyui", "process"}
 
 
-@pytest.mark.parametrize("bad, msg", [
-    ([{"type": "nope"}], "unknown type"),
-    ([{"type": "process", "role": "primary", "match": {"exe": "a.exe"}}] * 2, "only one"),
-    ([{"type": "lmstudio", "role": "primary"}], "must be a process"),
-    ([{"type": "process", "match": {}}], "needs match.exe"),
-    ([{"type": "ollama", "stop_on": ["gaming"]}], "unknown stop_on"),
-])
+@pytest.mark.parametrize(
+    "bad, msg",
+    [
+        ([{"type": "nope"}], "unknown type"),
+        ([{"type": "process", "role": "primary", "match": {"exe": "a.exe"}}] * 2, "only one"),
+        ([{"type": "lmstudio", "role": "primary"}], "must be a process"),
+        ([{"type": "process", "match": {}}], "needs match.exe"),
+        ([{"type": "ollama", "stop_on": ["gaming"]}], "unknown stop_on"),
+    ],
+)
 def test_bad_workloads_are_explained(bad, msg):
     with pytest.raises(ValueError, match=msg):
         workloads.build({"workloads": bad})
@@ -66,8 +72,8 @@ def test_cli_overrides_write_the_override_file(capsys):
     assert cli.main(["pause", "30m"]) == 0
     assert state.read_override()["mode"] == "pause"
     assert cli.main(["mine"]) == 0
-    assert cli.main(["pause"]) == 1                 # GPU to me survives a pause
-    assert cli.main(["wake"]) == 0                  # wake replaces it, default 60 min
+    assert cli.main(["pause"]) == 1  # GPU to me survives a pause
+    assert cli.main(["wake"]) == 0  # wake replaces it, default 60 min
     ov = state.read_override()
     assert ov["mode"] == "force_on" and 59 * 60 < ov["until"] - ov["set_at"] <= 60 * 60
     assert cli.main(["give-back", "--now"]) == 0

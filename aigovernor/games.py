@@ -3,6 +3,7 @@
 Sources: Steam (libraryfolders.vdf), Epic (manifests), GOG / Battle.net / Riot / EA / Ubisoft / Rockstar
 (registry uninstall entries by publisher) and Xbox (XboxGames and .GamingRoot folders on every drive).
 """
+
 import glob
 import json
 import os
@@ -11,21 +12,30 @@ import string
 
 try:
     import winreg
-except ImportError:          # not Windows: only the folder-based sources work
+except ImportError:  # not Windows: only the folder-based sources work
     winreg = None
 
 _SKIP_STEAM = {"steamworks shared", "steam controller configs"}
 _LAUNCHER_WORDS = ("launcher", "galaxy", "battle.net", "app", "client", "connect")
-_PUBLISHERS = {"gog": "GOG", "blizzard": "Battle.net", "riot": "Riot", "electronic arts": "EA", "ubisoft": "Ubisoft",
-               "rockstar": "Rockstar", "cd projekt": "GOG"}
+_PUBLISHERS = {
+    "gog": "GOG",
+    "blizzard": "Battle.net",
+    "riot": "Riot",
+    "electronic arts": "EA",
+    "ubisoft": "Ubisoft",
+    "rockstar": "Rockstar",
+    "cd projekt": "GOG",
+}
 
 
 def _steam(add):
     if not winreg:
         return
     roots = set()
-    for hive, key in [(winreg.HKEY_CURRENT_USER, r"Software\Valve\Steam"),
-                      (winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\WOW6432Node\Valve\Steam")]:
+    for hive, key in [
+        (winreg.HKEY_CURRENT_USER, r"Software\Valve\Steam"),
+        (winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\WOW6432Node\Valve\Steam"),
+    ]:
         try:
             with winreg.OpenKey(hive, key) as k:
                 for name in ("SteamPath", "InstallPath"):
@@ -40,7 +50,9 @@ def _steam(add):
         vdf = os.path.join(r, "steamapps", "libraryfolders.vdf")
         if os.path.exists(vdf):
             with open(vdf, encoding="utf-8", errors="ignore") as f:
-                libs |= {p.replace("\\\\", "\\") for p in re.findall(r'"path"\s+"([^"]+)"', f.read())}
+                libs |= {
+                    p.replace("\\\\", "\\") for p in re.findall(r'"path"\s+"([^"]+)"', f.read())
+                }
         libs.add(r)
     for lib in libs:
         common = os.path.join(lib, "steamapps", "common")
@@ -62,9 +74,14 @@ def _epic(add):
 def _registry(add):
     if not winreg:
         return
-    for hive, base in [(winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall"),
-                       (winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall"),
-                       (winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Uninstall")]:
+    for hive, base in [
+        (winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall"),
+        (
+            winreg.HKEY_LOCAL_MACHINE,
+            r"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall",
+        ),
+        (winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Uninstall"),
+    ]:
         try:
             k = winreg.OpenKey(hive, base)
         except OSError:
@@ -82,9 +99,13 @@ def _registry(add):
                 continue
             pub = (vals.get("Publisher") or "").lower()
             for needle, src in _PUBLISHERS.items():
-                if needle in pub and vals.get("InstallLocation"):
-                    if not any(w in (vals.get("DisplayName") or "").lower() for w in _LAUNCHER_WORDS):
-                        add(vals["InstallLocation"], src)
+                name = (vals.get("DisplayName") or "").lower()
+                if (
+                    needle in pub
+                    and vals.get("InstallLocation")
+                    and not any(w in name for w in _LAUNCHER_WORDS)
+                ):
+                    add(vals["InstallLocation"], src)
 
 
 def _xbox(add):

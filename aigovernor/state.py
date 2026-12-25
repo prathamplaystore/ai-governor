@@ -8,6 +8,7 @@ Everything lives in one folder: %LOCALAPPDATA%\\ai-governor (or $AIGOV_HOME):
   gpu_blocked.json  present while a priority user has the GPU: agents should load nothing on the GPU
   events.jsonl   the decision log, one JSON object per line
 """
+
 import datetime
 import json
 import os
@@ -19,7 +20,8 @@ MODES = ("auto", "pause", "force_on", "force_all", "gpu_mine")
 
 def home():
     base = os.environ.get("AIGOV_HOME") or os.path.join(
-        os.environ.get("LOCALAPPDATA") or os.path.expanduser("~"), "ai-governor")
+        os.environ.get("LOCALAPPDATA") or os.path.expanduser("~"), "ai-governor"
+    )
     os.makedirs(base, exist_ok=True)
     return base
 
@@ -73,7 +75,12 @@ def set_override(mode, minutes=None, by="cli", resume_now=False):
         return cur
     if mode == "gpu_mine":
         minutes = None
-    ov = {"mode": mode, "until": (time.time() + minutes * 60) if minutes else None, "set_at": time.time(), "by": by}
+    ov = {
+        "mode": mode,
+        "until": (time.time() + minutes * 60) if minutes else None,
+        "set_at": time.time(),
+        "by": by,
+    }
     if resume_now:
         ov["resume_now"] = True
     write_json(path("override.json"), ov)
@@ -113,8 +120,12 @@ def fmt_until(ts):
 
 def log(event, state="", reason=""):
     """Append one decision to events.jsonl."""
-    row = {"time": datetime.datetime.now().isoformat(timespec="seconds"), "event": event, "state": state,
-           "reason": str(reason)}
+    row = {
+        "time": datetime.datetime.now().isoformat(timespec="seconds"),
+        "event": event,
+        "state": state,
+        "reason": str(reason),
+    }
     with open(path("events.jsonl"), "a", encoding="utf-8") as f:
         f.write(json.dumps(row, ensure_ascii=False) + "\n")
 

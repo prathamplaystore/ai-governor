@@ -2,6 +2,7 @@
 
 Run it with `aigov run` (start it at login; see the README). Only one instance runs at a time.
 """
+
 import os
 import time
 
@@ -23,10 +24,10 @@ class Service:
         self._login_pending = False
         self.last_game = self.last_trigger = 0.0
         self.seen_set_at = state.read_override().get("set_at")
-        self.prio_seen = None              # None until the first poll
+        self.prio_seen = None  # None until the first poll
         self.mine_announced = False
-        self.enforced = {}                 # workload name -> (time, trigger kinds) of the last enforcement
-        self.reported = set()              # GPU PIDs already reported while a priority user is present
+        self.enforced = {}  # workload name -> (time, trigger kinds) of the last enforcement
+        self.reported = set()  # GPU PIDs already reported while a priority user is present
         self.label = self.primary.name if self.primary else "Local AI"
 
     # ---- helpers --------------------------------------------------------------------------------------------------
@@ -50,31 +51,50 @@ class Service:
         if mode == "gpu_mine":
             if not self.mine_announced:
                 self.mine_announced = True
-                state.log("gpu to me", "PAUSED", "priority block lifted" + (f" ({', '.join(present)} present)" if present else ""))
-                self._notify(f"{time.strftime('%H:%M')}: the GPU is yours until you give it back"
-                             + (f", although {', '.join(present)} is counted as present" if present else "")
-                             + f". {self.label} stays off.")
+                state.log(
+                    "gpu to me",
+                    "PAUSED",
+                    "priority block lifted"
+                    + (f" ({', '.join(present)} present)" if present else ""),
+                )
+                self._notify(
+                    f"{time.strftime('%H:%M')}: the GPU is yours until you give it back"
+                    + (f", although {', '.join(present)} is counted as present" if present else "")
+                    + f". {self.label} stays off."
+                )
             state.remove(state.path("gpu_blocked.json"))
             self.prio_seen = []
             return []
         if self.mine_announced:
             self.mine_announced = False
             state.log("gpu to me ended", "", "")
-            self.prio_seen = []                         # re-detect: a present user gets the normal login handling
+            self.prio_seen = []  # re-detect: a present user gets the normal login handling
         first = self.prio_seen is None
         if present != (self.prio_seen or []) or first:
             if present:
-                state.write_json(state.path("gpu_blocked.json"), {
-                    "blocked": True, "users": present, "since": time.time(),
-                    "note": "Another account has the GPU: load nothing on the local GPU from this account."})
-                state.log("priority user", "", f"{', '.join(present)} present: local GPU off for this account")
+                state.write_json(
+                    state.path("gpu_blocked.json"),
+                    {
+                        "blocked": True,
+                        "users": present,
+                        "since": time.time(),
+                        "note": "Another account has the GPU: load nothing on the local GPU from this account.",
+                    },
+                )
+                state.log(
+                    "priority user",
+                    "",
+                    f"{', '.join(present)} present: local GPU off for this account",
+                )
                 self.enforced = {k: (0.0, v[1]) for k, v in self.enforced.items()}
             else:
                 state.remove(state.path("gpu_blocked.json"))
                 if not first and self.prio_seen:
                     state.log("priority user", "", "gone: local GPU allowed again")
-                    self._notify(f"{time.strftime('%H:%M')}: the other account has left. Local GPU use from this "
-                                 f"account is allowed again; {self.label} returns after the usual wait.")
+                    self._notify(
+                        f"{time.strftime('%H:%M')}: the other account has left. Local GPU use from this "
+                        f"account is allowed again; {self.label} returns after the usual wait."
+                    )
                 self.reported = set()
         login = bool(present) and present != (self.prio_seen or [])
         self.prio_seen = present
@@ -109,7 +129,7 @@ class Service:
         for w in self.secondaries:
             k = set(kinds)
             if "gpu_app" in k and not set(gpu_found) - self._own_pids(w):
-                k.discard("gpu_app")                    # only its own processes hold the GPU
+                k.discard("gpu_app")  # only its own processes hold the GPU
             hit = w.stop_on & k
             last_t, last_k = self.enforced.get(w.name, (0.0, set()))
             if not hit:
@@ -135,11 +155,13 @@ class Service:
         cfg = self.cfg
         ov = state.read_override(now)
         if ov.get("expired"):
-            state.write_json(state.path("override.json"), {"mode": "auto", "set_at": now, "by": "timer"})
+            state.write_json(
+                state.path("override.json"), {"mode": "auto", "set_at": now, "by": "timer"}
+            )
             state.log("override timer ended", "", ov["expired"].get("mode"))
         if ov.get("set_at") != self.seen_set_at:
             self.seen_set_at = ov.get("set_at")
-            if ov.get("resume_now"):               # "give back now": skip the quiet wait
+            if ov.get("resume_now"):  # "give back now": skip the quiet wait
                 self.last_trigger = self.last_game = 0.0
                 self.gpu.last_busy = 0.0
         mode, until = ov.get("mode", "auto"), ov.get("until")
@@ -159,10 +181,20 @@ class Service:
             self.last_game = 0.0
         quiet_left = max(
             cfg["resume_quiet_minutes"] * 60 - (now - self.last_game) if self.last_game else 0,
-            cfg["gpu_resume_quiet_minutes"] * 60 - (now - self.last_trigger) if self.last_trigger else 0)
+            cfg["gpu_resume_quiet_minutes"] * 60 - (now - self.last_trigger)
+            if self.last_trigger
+            else 0,
+        )
 
-        new, why = decide.decide(decide.Inputs(mode=mode, until=until, priority_users=prio, triggers=triggers,
-                                               quiet_left_s=quiet_left))
+        new, why = decide.decide(
+            decide.Inputs(
+                mode=mode,
+                until=until,
+                priority_users=prio,
+                triggers=triggers,
+                quiet_left_s=quiet_left,
+            )
+        )
 
         # the primary
         if self.primary:
@@ -170,7 +202,9 @@ class Service:
                 t0 = time.time()
                 self.primary.stop()
                 launched = self.games.first_start() if games else None
-                since = f", {time.time() - launched:.1f} s after the game started" if launched else ""
+                since = (
+                    f", {time.time() - launched:.1f} s after the game started" if launched else ""
+                )
                 state.log("model stopped", new, f"{why} (took {time.time() - t0:.2f} s{since})")
             elif new == "ACTIVE" and not self.primary.running():
                 self.primary.start(cfg, on_done=self._notify)
@@ -189,38 +223,56 @@ class Service:
             if others:
                 state.log("priority user", "", "still on the GPU (not stopped): " + others)
             if self._login_pending:
-                self._notify(f"{time.strftime('%H:%M')}: {', '.join(prio)} is using the PC. Local GPU use from this "
-                             f"account is off. Stopped: {', '.join(stopped) or 'nothing was running'}."
-                             + (f" Still holding GPU memory (not stopped): {others}." if others else ""))
+                self._notify(
+                    f"{time.strftime('%H:%M')}: {', '.join(prio)} is using the PC. Local GPU use from this "
+                    f"account is off. Stopped: {', '.join(stopped) or 'nothing was running'}."
+                    + (f" Still holding GPU memory (not stopped): {others}." if others else "")
+                )
             elif stopped or others:
-                self._notify(f"{time.strftime('%H:%M')}: while the other account is here, the governor stopped: "
-                             f"{', '.join(stopped) or 'nothing'}." + (f" Still on the GPU: {others}." if others else ""))
+                self._notify(
+                    f"{time.strftime('%H:%M')}: while the other account is here, the governor stopped: "
+                    f"{', '.join(stopped) or 'nothing'}."
+                    + (f" Still on the GPU: {others}." if others else "")
+                )
         elif stopped:
-            self._notify(f"Stopped {', '.join(stopped)} because {', '.join(triggers) or 'the GPU is in use'}. "
-                         "Start it again yourself when you need it.")
+            self._notify(
+                f"Stopped {', '.join(stopped)} because {', '.join(triggers) or 'the GPU is in use'}. "
+                "Start it again yourself when you need it."
+            )
 
         # state, log, notifications
-        key = (", ".join(sorted(set(games))) or "gpu") if (triggers or prio) and new == "YIELDED" else (
-            why if new != "YIELDED" else "quiet")
+        key = (
+            (", ".join(sorted(set(games))) or "gpu")
+            if (triggers or prio) and new == "YIELDED"
+            else (why if new != "YIELDED" else "quiet")
+        )
         if new != self.state or (new == "YIELDED" and key != self.reason_key):
             if new != self.state:
                 self.since = now
-            state.write_json(state.path("state.json"), {"state": new, "reason": why, "since": self.since,
-                                                        "triggers": triggers})
+            state.write_json(
+                state.path("state.json"),
+                {"state": new, "reason": why, "since": self.since, "triggers": triggers},
+            )
             if self.state is not None:
                 state.log("state change", new, why)
                 if new != self.state:
-                    msg = {"YIELDED": f"{self.label} stepped aside: {why}.",
-                           "PAUSED": f"{self.label} paused ({why}).",
-                           "ACTIVE": f"{self.label} is back." if self.state in ("YIELDED", "PAUSED") else ""}[new]
+                    msg = {
+                        "YIELDED": f"{self.label} stepped aside: {why}.",
+                        "PAUSED": f"{self.label} paused ({why}).",
+                        "ACTIVE": f"{self.label} is back."
+                        if self.state in ("YIELDED", "PAUSED")
+                        else "",
+                    }[new]
                     if msg:
                         self._notify(msg)
                     notify.state_hook(cfg, new, self.state, why)
             self.state, self.reason_key = new, key
         elif why != self.why:
             # same state, new detail (a countdown, another end time): update the file, no message
-            state.write_json(state.path("state.json"), {"state": new, "reason": why, "since": self.since,
-                                                        "triggers": triggers})
+            state.write_json(
+                state.path("state.json"),
+                {"state": new, "reason": why, "since": self.since, "triggers": triggers},
+            )
             self.reason_key = key
         self.why = why
         return new, why
@@ -231,8 +283,13 @@ def run(cfg_path=None):
     pidfile = state.path("governor.pid")
     if os.path.exists(pidfile):
         try:
-            old = int(open(pidfile).read().strip())
-            if old != os.getpid() and psutil.pid_exists(old) and "aigov" in " ".join(psutil.Process(old).cmdline()).lower():
+            with open(pidfile) as f:
+                old = int(f.read().strip())
+            if (
+                old != os.getpid()
+                and psutil.pid_exists(old)
+                and "aigov" in " ".join(psutil.Process(old).cmdline()).lower()
+            ):
                 print(f"ai-governor is already running (pid {old})")
                 return 1
         except (ValueError, psutil.Error, OSError):
@@ -240,9 +297,14 @@ def run(cfg_path=None):
     with open(pidfile, "w") as f:
         f.write(str(os.getpid()))
     svc = Service(cfg)
-    state.log("governor start", "", f"pid {os.getpid()}, {len(cfg['game_folders'])} game folders, "
-              f"primary: {svc.primary.name if svc.primary else 'none'}, {len(svc.secondaries)} other workloads")
+    state.log(
+        "governor start",
+        "",
+        f"pid {os.getpid()}, {len(cfg['game_folders'])} game folders, "
+        f"primary: {svc.primary.name if svc.primary else 'none'}, {len(svc.secondaries)} other workloads",
+    )
     from . import panel
+
     panel.start(cfg, svc)
     try:
         while True:
@@ -259,7 +321,12 @@ def status(cfg=None):
     cfg = cfg or config.load()
     st, ov, age = state.read_state(), state.read_override(), state.heartbeat_age()
     detail = st.get("state", "UNKNOWN") if age < cfg["heartbeat_stale_seconds"] else "STALE"
-    return {"state": detail, "reason": st.get("reason", "") if detail != "STALE" else "the service is not running",
-            "since": st.get("since"), "triggers": st.get("triggers", []), "override": ov,
-            "gpu_blocked": state.read_json(state.path("gpu_blocked.json"), None),
-            "heartbeat_age_s": None if age == float("inf") else round(age, 1)}
+    return {
+        "state": detail,
+        "reason": st.get("reason", "") if detail != "STALE" else "the service is not running",
+        "since": st.get("since"),
+        "triggers": st.get("triggers", []),
+        "override": ov,
+        "gpu_blocked": state.read_json(state.path("gpu_blocked.json"), None),
+        "heartbeat_age_s": None if age == float("inf") else round(age, 1),
+    }

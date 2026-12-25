@@ -3,6 +3,7 @@
 Every reader fails soft (returns None or raises OSError) so the service keeps running on a PC
 where a counter is missing; the caller decides what an unreadable value means.
 """
+
 import ctypes
 import re
 import shutil
@@ -13,8 +14,17 @@ NO_WINDOW = 0x08000000
 
 class _MemStatus(ctypes.Structure):
     _fields_ = [("dwLength", ctypes.c_ulong), ("dwMemoryLoad", ctypes.c_ulong)] + [
-        (n, ctypes.c_ulonglong) for n in ("ullTotalPhys", "ullAvailPhys", "ullTotalPageFile", "ullAvailPageFile",
-                                          "ullTotalVirtual", "ullAvailVirtual", "ullAvailExtendedVirtual")]
+        (n, ctypes.c_ulonglong)
+        for n in (
+            "ullTotalPhys",
+            "ullAvailPhys",
+            "ullTotalPageFile",
+            "ullAvailPageFile",
+            "ullTotalVirtual",
+            "ullAvailVirtual",
+            "ullAvailExtendedVirtual",
+        )
+    ]
 
 
 def memory():
@@ -45,9 +55,13 @@ def _pdh_values(path):
         if pdh.PdhCollectQueryData(query):
             raise OSError("PdhCollectQueryData failed")
         size, count = ctypes.c_ulong(0), ctypes.c_ulong(0)
-        pdh.PdhGetFormattedCounterArrayW(counter, 0x400, ctypes.byref(size), ctypes.byref(count), None)
+        pdh.PdhGetFormattedCounterArrayW(
+            counter, 0x400, ctypes.byref(size), ctypes.byref(count), None
+        )
         buf = (ctypes.c_byte * size.value)()
-        if pdh.PdhGetFormattedCounterArrayW(counter, 0x400, ctypes.byref(size), ctypes.byref(count), buf):
+        if pdh.PdhGetFormattedCounterArrayW(
+            counter, 0x400, ctypes.byref(size), ctypes.byref(count), buf
+        ):
             raise OSError("PdhGetFormattedCounterArray failed")
         items = ctypes.cast(buf, ctypes.POINTER(_PdhItem))
         return {items[i].szName: items[i].FmtValue.largeValue for i in range(count.value)}
@@ -78,8 +92,13 @@ def vram_total_gb():
     if not exe:
         return None
     try:
-        out = subprocess.run([exe, "--query-gpu=memory.total", "--format=csv,noheader,nounits"], capture_output=True,
-                             text=True, timeout=10, creationflags=NO_WINDOW).stdout
+        out = subprocess.run(
+            [exe, "--query-gpu=memory.total", "--format=csv,noheader,nounits"],
+            capture_output=True,
+            text=True,
+            timeout=10,
+            creationflags=NO_WINDOW,
+        ).stdout
         return round(max(float(x) for x in out.split()) / 1024, 1)
     except (OSError, ValueError, subprocess.SubprocessError):
         return None
@@ -87,15 +106,29 @@ def vram_total_gb():
 
 # ---- sessions (who is logged in on this PC) ------------------------------------------------------------------------
 
+
 class _SessionInfo(ctypes.Structure):
-    _fields_ = [("SessionId", ctypes.c_ulong), ("pWinStationName", ctypes.c_wchar_p), ("State", ctypes.c_int)]
+    _fields_ = [
+        ("SessionId", ctypes.c_ulong),
+        ("pWinStationName", ctypes.c_wchar_p),
+        ("State", ctypes.c_int),
+    ]
 
 
-class _WtsInfo(ctypes.Structure):          # WTSINFOW
-    _fields_ = ([("State", ctypes.c_int), ("SessionId", ctypes.c_ulong)]
-                + [(n, ctypes.c_ulong) for n in ("ib", "ob", "if_", "of", "icb", "ocb")]
-                + [("WinStationName", ctypes.c_wchar * 32), ("Domain", ctypes.c_wchar * 17), ("UserName", ctypes.c_wchar * 21)]
-                + [(n, ctypes.c_longlong) for n in ("Connect", "Disconnect", "LastInput", "Logon", "Current")])
+class _WtsInfo(ctypes.Structure):  # WTSINFOW
+    _fields_ = (
+        [("State", ctypes.c_int), ("SessionId", ctypes.c_ulong)]
+        + [(n, ctypes.c_ulong) for n in ("ib", "ob", "if_", "of", "icb", "ocb")]
+        + [
+            ("WinStationName", ctypes.c_wchar * 32),
+            ("Domain", ctypes.c_wchar * 17),
+            ("UserName", ctypes.c_wchar * 21),
+        ]
+        + [
+            (n, ctypes.c_longlong)
+            for n in ("Connect", "Disconnect", "LastInput", "Logon", "Current")
+        ]
+    )
 
 
 WTS_ACTIVE, WTS_DISCONNECTED, _WTS_SESSION_INFO = 0, 4, 24
@@ -114,11 +147,15 @@ def sessions():
     try:
         for i in range(n.value):
             sid, buf, ln = arr[i].SessionId, ctypes.c_wchar_p(), ctypes.c_ulong()
-            if not wts.WTSQuerySessionInformationW(None, sid, _WTS_SESSION_INFO, ctypes.byref(buf), ctypes.byref(ln)):
+            if not wts.WTSQuerySessionInformationW(
+                None, sid, _WTS_SESSION_INFO, ctypes.byref(buf), ctypes.byref(ln)
+            ):
                 continue
             try:
                 inf = ctypes.cast(buf, ctypes.POINTER(_WtsInfo)).contents
-                times = [(v - 116444736000000000) / 1e7 for v in (inf.Disconnect, inf.LastInput) if v]
+                times = [
+                    (v - 116444736000000000) / 1e7 for v in (inf.Disconnect, inf.LastInput) if v
+                ]
                 if inf.UserName:
                     out.append((sid, inf.UserName, inf.State, max(times) if times else None))
             finally:

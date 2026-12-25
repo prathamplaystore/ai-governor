@@ -7,6 +7,7 @@ hooks    on_state_change: a command run on every state change with AIGOV_STATE, 
          AIGOV_REASON in its environment, for anything the governor does not do itself.
 Both run in the background and never block or crash the service.
 """
+
 import json
 import os
 import subprocess
@@ -30,15 +31,24 @@ def send(cfg, text):
     def _run():
         if url:
             try:
-                req = urllib.request.Request(url, data=json.dumps({"text": text, "content": text}).encode(),
-                                             headers={"Content-Type": "application/json"}, method="POST")
+                req = urllib.request.Request(
+                    url,
+                    data=json.dumps({"text": text, "content": text}).encode(),
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
                 urllib.request.urlopen(req, timeout=15).close()
             except Exception as ex:
                 state.log("notify failed", "", f"webhook: {str(ex)[:150]}")
         if cmd:
             try:
-                r = subprocess.run(cmd + [text], stdin=subprocess.DEVNULL, capture_output=True, timeout=60,
-                                   creationflags=winapi.NO_WINDOW)
+                r = subprocess.run(
+                    cmd + [text],
+                    stdin=subprocess.DEVNULL,
+                    capture_output=True,
+                    timeout=60,
+                    creationflags=winapi.NO_WINDOW,
+                )
                 if r.returncode:
                     state.log("notify failed", "", f"command exit {r.returncode}")
             except Exception as ex:
@@ -55,8 +65,14 @@ def state_hook(cfg, new, previous, reason):
 
     def _run():
         try:
-            subprocess.run(cmd, env=env, stdin=subprocess.DEVNULL, capture_output=True, timeout=120,
-                           creationflags=winapi.NO_WINDOW)
+            subprocess.run(
+                cmd,
+                env=env,
+                stdin=subprocess.DEVNULL,
+                capture_output=True,
+                timeout=120,
+                creationflags=winapi.NO_WINDOW,
+            )
         except Exception as ex:
             state.log("hook failed", new, str(ex)[:150])
 

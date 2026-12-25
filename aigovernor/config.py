@@ -1,4 +1,5 @@
 """Settings: defaults, loading, and the one-key saves the panel makes."""
+
 import datetime
 import json
 import os
@@ -16,9 +17,21 @@ DEFAULTS = {
     # games and render apps: the model steps aside the moment one starts
     "game_folders": [],
     "exclude_folders": [],
-    "render_apps": ["blender.exe", "resolve.exe", "Adobe Premiere Pro.exe", "AfterFX.exe", "Photoshop.exe",
-                    "obs64.exe", "HandBrake.exe", "UnrealEditor.exe", "Unity.exe", "houdini.exe",
-                    "CINEMA 4D.exe", "maya.exe", "3dsmax.exe"],
+    "render_apps": [
+        "blender.exe",
+        "resolve.exe",
+        "Adobe Premiere Pro.exe",
+        "AfterFX.exe",
+        "Photoshop.exe",
+        "obs64.exe",
+        "HandBrake.exe",
+        "UnrealEditor.exe",
+        "Unity.exe",
+        "houdini.exe",
+        "CINEMA 4D.exe",
+        "maya.exe",
+        "3dsmax.exe",
+    ],
     "resume_quiet_minutes": 10,
     # other GPU programs: anything else holding this much GPU memory
     "other_gpu_gb": 4.0,
@@ -45,7 +58,7 @@ def config_path():
 
 
 def load(p=None):
-    cfg = json.loads(json.dumps(DEFAULTS))       # deep copy
+    cfg = json.loads(json.dumps(DEFAULTS))  # deep copy
     try:
         with open(p or config_path(), encoding="utf-8") as f:
             user = json.load(f)

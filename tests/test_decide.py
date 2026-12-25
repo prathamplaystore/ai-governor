@@ -1,4 +1,5 @@
 """Every rule in the decision order, and how they rank against each other."""
+
 import pytest
 
 from aigovernor.decide import Inputs, decide
@@ -7,16 +8,19 @@ GAME = ["Cyberpunk 2077 (Cyberpunk2077.exe)"]
 ALICE = ["alice"]
 
 
-@pytest.mark.parametrize("inputs, expected", [
-    (Inputs(), "ACTIVE"),
-    (Inputs(triggers=GAME), "YIELDED"),
-    (Inputs(quiet_left_s=120), "YIELDED"),
-    (Inputs(mode="pause"), "PAUSED"),
-    (Inputs(mode="force_on"), "ACTIVE"),
-    (Inputs(mode="force_all"), "ACTIVE"),
-    (Inputs(mode="gpu_mine"), "PAUSED"),
-    (Inputs(priority_users=ALICE), "YIELDED"),
-])
+@pytest.mark.parametrize(
+    "inputs, expected",
+    [
+        (Inputs(), "ACTIVE"),
+        (Inputs(triggers=GAME), "YIELDED"),
+        (Inputs(quiet_left_s=120), "YIELDED"),
+        (Inputs(mode="pause"), "PAUSED"),
+        (Inputs(mode="force_on"), "ACTIVE"),
+        (Inputs(mode="force_all"), "ACTIVE"),
+        (Inputs(mode="gpu_mine"), "PAUSED"),
+        (Inputs(priority_users=ALICE), "YIELDED"),
+    ],
+)
 def test_single_rules(inputs, expected):
     assert decide(inputs)[0] == expected
 
